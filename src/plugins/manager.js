@@ -6,6 +6,8 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
+import { spawn } from 'node:child_process';
+import os from 'node:os';
 import yauzl from 'yauzl';
 import { db, dataDir, pluginsDir, pluginStagingDir, getSettings } from '../database/store.js';
 import { sanitizeLogMessage } from '../logging/safe-log.js';
@@ -15,7 +17,7 @@ const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 const MAX_UNPACKED_BYTES = 60 * 1024 * 1024;
 const MAX_ARCHIVE_FILES = 1500;
 const CAPABILITIES = new Set([
-  'accounts.read', 'bots.control', 'logs.read', 'settings.read', 'notifications.send'
+  'accounts.read', 'bots.control', 'logs.read', 'settings.read', 'notifications.send', 'network.manage'
 ]);
 const MANIFEST_ASSET = 'hugo-plugin.json';
 const ARCHIVE_ASSET = 'hugo-plugin.zip';
@@ -422,7 +424,8 @@ export class PluginManager extends EventEmitter {
     const capabilities = new Set(JSON.parse(plugin.capabilities));
     const needs = {
       'accounts.list': 'accounts.read', 'bots.start': 'bots.control', 'bots.stop': 'bots.control',
-      'logs.read': 'logs.read', 'settings.read': 'settings.read', 'notifications.send': 'notifications.send'
+      'logs.read': 'logs.read', 'settings.read': 'settings.read', 'notifications.send': 'notifications.send',
+      'storage.get': 'network.manage', 'storage.set': 'network.manage', 'network.run': 'network.manage'
     };
     const capability = needs[message.method];
     if (!capability || !capabilities.has(capability)) throw new Error('Plugin besitzt diese Berechtigung nicht.');
@@ -439,6 +442,28 @@ export class PluginManager extends EventEmitter {
       if (!text) throw new Error('Benachrichtigung ist leer.');
       result = true;
       this.broadcast({ type: 'plugin-notification', pluginId, text });
+    } else if (message.method === 'storage.get') {
+      const key = String(message.payload?.key || '').slice(0, 100);
+      const row = db.prepare('SELECT value_json FROM plugin_storage WHERE plugin_id=? AND storage_key=?').get(pluginId, key);
+      result = row ? JSON.parse(row.value_json) : null;
+    } else if (message.method === 'storage.set') {
+      const key = String(message.payload?.key || '').slice(0, 100);
+      const value = JSON.stringify(message.payload?.value);
+      if (!/^[a-zA-Z0-9._-]{1,100}$/.test(key) || value.length > 200000) throw new Error('Plugin-Speicherwert ist ungültig oder zu groß.');
+      db.prepare(`INSERT INTO plugin_storage(plugin_id,storage_key,value_json,updated_at) VALUES(?,?,?,?) ON CONFLICT(plugin_id,storage_key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at`).run(pluginId, key, value, new Date().toISOString());
+      result = true;
+    } else if (message.method === 'network.run') {
+      if (pluginId !== 'network-manager') throw new Error('Systemprozesse sind ausschließlich dem Network Manager erlaubt.');
+      const operation = String(message.payload?.operation || ''), protocol = String(message.payload?.protocol || ''), name = String(message.payload?.name || '');
+      const config = String(message.payload?.configPath || '');
+      if (!['connect','disconnect','status'].includes(operation) || !['wireguard','openvpn'].includes(protocol) || !/^[A-Za-z0-9_.-]{1,48}$/.test(name)) throw new Error('VPN-Prozessanfrage ist ungültig.');
+      const bin = process.platform === 'win32' ? (protocol === 'wireguard' ? 'wireguard.exe' : 'openvpn.exe') : (protocol === 'wireguard' ? 'wg-quick' : 'openvpn');
+      let args;
+      if (operation === 'status') args = protocol === 'wireguard' ? (process.platform === 'win32' ? ['/dumplog'] : ['show', name]) : ['--version'];
+      else if (protocol === 'wireguard') args = process.platform === 'win32' ? (operation === 'connect' ? ['/installtunnelservice', config] : ['/uninstalltunnelservice', name]) : [operation === 'connect' ? 'up' : 'down', config];
+      else args = operation === 'connect' ? ['--config', config, '--daemon'] : (process.platform === 'win32' ? ['/IM','openvpn.exe','/F'] : ['--config',config,'--down']);
+      if (!config || config.includes('..') || config.includes('\0')) throw new Error('VPN-Konfigurationspfad ist ungültig.');
+      result = await new Promise((resolve, reject) => { const child = spawn(bin,args,{windowsHide:true,stdio:['ignore','pipe','pipe']}); let output=''; const timeout=setTimeout(()=>{child.kill();reject(new Error('VPN-Befehl Zeitüberschreitung.'));},30000); child.stdout.on('data',x=>output+=x.toString().slice(0,4000)); child.stderr.on('data',x=>output+=x.toString().slice(0,4000)); child.on('error',e=>{clearTimeout(timeout);reject(new Error(`${bin} nicht verfügbar: ${e.message}`));}); child.on('close',code=>{clearTimeout(timeout);code===0?resolve({ok:true,output:output.slice(0,8000)}):reject(new Error(`${bin} Exit ${code}: ${output.slice(0,1000)}`));}); });
     }
     active.child.send({ type: 'response', id: message.id, result });
   }

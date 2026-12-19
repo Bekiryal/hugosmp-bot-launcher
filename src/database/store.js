@@ -137,6 +137,15 @@ db.exec(`
     message TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS plugin_logs_plugin_id ON plugin_logs(plugin_id, id DESC);
+  CREATE TABLE IF NOT EXISTS plugin_storage (
+    plugin_id TEXT NOT NULL, storage_key TEXT NOT NULL, value_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL, PRIMARY KEY(plugin_id, storage_key)
+  );
+  CREATE TABLE IF NOT EXISTS network_profiles (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, protocol TEXT NOT NULL CHECK(protocol IN ('wireguard','openvpn')),
+    config_path TEXT NOT NULL, location TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'offline',
+    connected_at TEXT, last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  );
 `);
 
 // Add profile UUIDs without replacing existing account or auth-cache rows.

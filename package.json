@@ -1,6 +1,6 @@
 {
   "name": "hugosmp-afk-manager",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Lokales Multi-Account-Dashboard für headless Mineflayer-Bots",
   "private": true,
   "type": "module",

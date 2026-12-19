@@ -36,6 +36,8 @@ const api = Object.freeze({
   logs: Object.freeze({ read: (accountId, limit = 100) => request('logs.read', { accountId, limit }) }),
   settings: Object.freeze({ read: () => request('settings.read') }),
   notifications: Object.freeze({ send: (text) => request('notifications.send', { text }) }),
+  storage: Object.freeze({ get: (key) => request('storage.get', { key }), set: (key, value) => request('storage.set', { key, value }) }),
+  network: Object.freeze({ run: (operation, profile) => request('network.run', { operation, ...profile }) }),
   events: Object.freeze({
     on(name, callback) {
       if (typeof callback !== 'function' || typeof name !== 'string') throw new TypeError('Expected event name and callback.');

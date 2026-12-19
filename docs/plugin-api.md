@@ -58,6 +58,18 @@ Available methods:
 
 The host verifies the capability again for every API request. `api.bots.*` is a global bot-control grant, so only the Owner can install, enable, or grant plugin capabilities. Team user permissions remain scoped per account.
 
+## Additive API v1 capabilities
+
+API v1 plugins remain compatible. The following methods are optional and additive:
+
+| API | Required capability | Result |
+| --- | --- | --- |
+| `api.storage.get(key)` | `network.manage` | JSON value from an isolated per-plugin SQLite namespace |
+| `api.storage.set(key, value)` | `network.manage` | Store a JSON value, limited to 200 KB per value |
+| `api.network.run(operation, profile)` | `network.manage` | Request a validated OS VPN operation through the Core broker; only the `network-manager` plugin ID is accepted |
+
+The Core owns tunnel process creation; plugins do not receive Node child-process or filesystem-write permissions. Sensitive operations require the Owner to explicitly grant `network.manage`. The Network Manager dashboard routes are also Owner-only. Profile configuration files are copied into a dedicated local data directory and are never returned by list APIs or logged. Plugin uninstall does not delete network profile records, Minecraft accounts, or bot settings.
+
 ## Signing and publishing
 
 Create an Ed25519 key pair outside the plugin source directory and keep the private key offline. For example, with OpenSSL:

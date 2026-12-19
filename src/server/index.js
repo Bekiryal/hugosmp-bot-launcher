@@ -20,6 +20,7 @@ import { hashPassword, verifyPassword, randomToken, tokenHash, validUsername } f
 import { assertTokenEncryptionAvailable } from '../auth/secure-cache.js';
 import { canAccessAccount, getUser, getUserWithPassword, isManagementRole, publicUser } from '../auth/access-control.js';
 import { PluginManager } from '../plugins/manager.js';
+import { networkManager } from '../network/manager.js';
 
 const app = express();
 const manager = new BotManager();
@@ -559,6 +560,11 @@ api.put('/team/permissions/:userId/:accountId', requireManagement, (request, res
 api.get('/team/audit', requireManagement, (request, response) => response.json({ logs: listAudit(Number(request.query.limit) || 100) }));
 
 api.get('/plugins', requireOwner, (request, response) => response.json({ plugins: pluginManager.list() }));
+api.get('/network', requireOwner, async (request, response, next) => { try { response.json({ ...(await networkManager.list()), components: await networkManager.components() }); } catch(e) { next(e); } });
+api.post('/network/profiles', requireOwner, async (request, response, next) => { try { const p=z.object({name:z.string().min(1).max(48),protocol:z.enum(['wireguard','openvpn']),configPath:z.string().min(1).max(500),location:z.string().max(80).optional()}).parse(request.body);response.status(201).json({profile:await networkManager.add(p)}); } catch(e) { next(e); } });
+api.post('/network/profiles/:id/connect', requireOwner, async (request,response,next)=>{try{response.json({profile:await networkManager.connect(request.params.id)});writeAudit({userId:request.user.id,action:'network.connect',resource:request.params.id});}catch(e){next(e);}});
+api.post('/network/profiles/:id/disconnect', requireOwner, async (request,response,next)=>{try{response.json({profile:await networkManager.disconnect(request.params.id)});writeAudit({userId:request.user.id,action:'network.disconnect',resource:request.params.id});}catch(e){next(e);}});
+api.delete('/network/profiles/:id', requireOwner, async (request,response,next)=>{try{await networkManager.remove(request.params.id);response.status(204).end();}catch(e){next(e);}});
 api.get('/plugins/marketplace', requireOwner, async (request, response, next) => {
   try { response.json({ repositories: await pluginManager.marketplace(String(request.query.q || '')) }); } catch (error) { next(error); }
 });

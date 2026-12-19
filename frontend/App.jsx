@@ -7,6 +7,7 @@ import {
   Users, Wifi, X, Zap, Package, UserCog
 } from 'lucide-react';
 import { PluginsPage, TeamPage } from './ManagementPages.jsx';
+import { NetworkPage } from './NetworkPage.jsx';
 
 async function api(url, options = {}) {
   const response = await fetch(url, {
@@ -360,7 +361,7 @@ export default function App() {
   const isOwner = auth.user?.role === 'owner';
   const canStartAny = accounts.some((account) => account.permissions?.canStart);
   const canStopAny = accounts.some((account) => account.permissions?.canStop);
-  const pageTitles = { dashboard: 'Dashboard', accounts: 'Accounts', settings: 'Einstellungen', team: 'Team und Geräte', plugins: 'Plugins' };
+  const pageTitles = { dashboard: 'Dashboard', accounts: 'Accounts', settings: 'Einstellungen', team: 'Team und Geräte', plugins: 'Plugins', network: 'Network Manager' };
 
   return (
     <div className="app-shell">
@@ -376,6 +377,7 @@ export default function App() {
         {canManage && <><div className="sidebar-label lower">MANAGEMENT</div>
           <button className={`nav-item ${view === 'team' ? 'selected' : ''}`} onClick={() => setView('team')}><UserCog size={17} />Team und Geräte</button>
           {isOwner && <button className={`nav-item ${view === 'plugins' ? 'selected' : ''}`} onClick={() => setView('plugins')}><Package size={17} />Plugins</button>}
+          {isOwner && <button className={`nav-item ${view === 'network' ? 'selected' : ''}`} onClick={() => setView('network')}><Wifi size={17} />Network Manager</button>}
           <button className={`nav-item ${view === 'settings' ? 'selected' : ''}`} onClick={() => setView('settings')}><Settings2 size={17} />Einstellungen</button>
         </>}
         <div className="sidebar-bottom">
@@ -439,6 +441,7 @@ export default function App() {
           </> : view === 'settings' && canManage ? <SettingsPage host={settingsHost} setHost={setSettingsHost} port={settingsPort} setPort={setSettingsPort} githubRepository={githubRepository} setGithubRepository={setGithubRepository} save={saveSettings} onLogout={handleLogout} />
             : view === 'team' && canManage ? <TeamPage accounts={accounts} currentUser={auth.user} />
               : view === 'plugins' && isOwner ? <PluginsPage />
+                : view === 'network' && isOwner ? <NetworkPage />
                 : <div className="loading-screen"><LoaderCircle className="spin" size={20} /></div>}
         </div>
       </main>
