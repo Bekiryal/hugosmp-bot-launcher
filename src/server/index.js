@@ -433,11 +433,11 @@ api.patch('/settings', requireManagement, (request, response) => {
 });
 
 api.post('/accounts', requireManagement, (request, response) => {
-  const parsed = z.object({ alias: z.string().trim().min(1).max(40) }).safeParse(request.body);
-  if (!parsed.success) return response.status(400).json({ error: 'Bitte gib einen Namen mit 1 bis 40 Zeichen ein.' });
-  const account = manager.addAccount(parsed.data.alias);
+  if (Object.keys(request.body || {}).length) return response.status(400).json({ error: 'Microsoft-Konten werden über die Microsoft-Anmeldung hinzugefügt.' });
+  const account = manager.addAccount();
   audit(request, 'account.create', account.id);
-  response.status(201).json({ account });
+  audit(request, 'account.microsoft_auth.start', account.id);
+  response.status(202).json({ account, message: 'Microsoft-Gerätecode-Anmeldung gestartet.' });
 });
 
 api.post('/accounts/start-all', async (request, response, next) => {

@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { db, dataDir, getSettings } from '../database/store.js';
 import { deleteAccountAuthCache } from '../auth/secure-cache.js';
-import { sanitizeLogMessage } from '../logging/safe-log.js';
+import { createMinecraftJavaAuthflow, getMinecraftJavaProfile } from '../auth/minecraft-auth.js';
+import { friendlyError, sanitizeLogMessage } from '../logging/safe-log.js';
 
 const workerPath = fileURLToPath(new URL('./worker.js', import.meta.url));
 
@@ -15,6 +16,7 @@ export class BotManager extends EventEmitter {
     this.children = new Map();
     this.runtime = new Map();
     this.pendingAuth = new Map();
+    this.accountAuthRuns = new Set();
     this.retryCount = new Map();
     this.retryTimers = new Map();
     this.started = false;
@@ -35,17 +37,52 @@ export class BotManager extends EventEmitter {
     for (const { id } of accounts) await this.start(id, { restoring: true });
   }
 
-  addAccount(alias) {
+  addAccount() {
     const id = randomUUID();
-    db.prepare('INSERT INTO accounts(id, alias, created_at) VALUES(?, ?, ?)').run(id, alias, new Date().toISOString());
-    this.writeLog(id, 'info', 'Microsoft-Konto angelegt. Starte den Bot, um die Gerätecode-Anmeldung zu beginnen.');
+    db.prepare('INSERT INTO accounts(id, alias, created_at) VALUES(?, ?, ?)').run(id, 'Microsoft-Anmeldung', new Date().toISOString());
+    this.runtime.set(id, { status: 'authenticating', connectedAt: null, afkStartedAt: null, stopRequested: false });
+    this.writeLog(id, 'info', 'Microsoft-Gerätecode-Anmeldung gestartet.');
+    this.accountAuthRuns.add(id);
+    void this.authenticateMicrosoftAccount(id);
     this.emit('change');
     return this.getAccount(id);
+  }
+
+  async authenticateMicrosoftAccount(id) {
+    try {
+      const flow = createMinecraftJavaAuthflow(id, (data) => {
+        const code = {
+          verificationUri: typeof data.verification_uri === 'string' ? data.verification_uri : 'https://www.microsoft.com/link',
+          userCode: String(data.user_code || '').slice(0, 16),
+          expiresAt: Date.now() + (Number(data.expires_in) || 900) * 1000
+        };
+        if (!code.userCode) return;
+        this.pendingAuth.set(id, code);
+        this.emit('auth-code', { accountId: id, ...code });
+      });
+      const result = await flow.getMinecraftJavaToken({ fetchProfile: true, fetchEntitlements: true });
+      const profile = getMinecraftJavaProfile(result);
+      db.prepare('UPDATE accounts SET alias = ?, player_name = ?, player_uuid = ? WHERE id = ?')
+        .run(profile.name, profile.name, profile.uuid, id);
+      this.pendingAuth.delete(id);
+      this.runtime.set(id, { ...(this.runtime.get(id) || {}), status: 'offline', error: null });
+      this.writeLog(id, 'success', `Microsoft-Konto bestätigt · Minecraft-Profil ${profile.name} (${profile.uuid}).`);
+      this.emit('change');
+    } catch (error) {
+      const message = friendlyError(error);
+      this.pendingAuth.delete(id);
+      this.runtime.set(id, { ...(this.runtime.get(id) || {}), status: 'error', error: message });
+      this.writeLog(id, 'error', message);
+      this.emit('change');
+    } finally {
+      this.accountAuthRuns.delete(id);
+    }
   }
 
   async start(id, { restoring = false } = {}) {
     const account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(id);
     if (!account) throw new Error('Konto nicht gefunden.');
+    if (this.accountAuthRuns.has(id)) throw new Error('Die Microsoft-Anmeldung für diesen Account läuft noch.');
     const existing = this.children.get(id);
     if (existing && existing.exitCode === null) return this.getAccount(id);
     this.clearRetry(id);
@@ -157,7 +194,9 @@ export class BotManager extends EventEmitter {
       this.emit('auth-code', { accountId: id, ...safe });
     } else if (message.type === 'player') {
       const playerName = String(message.playerName || '').slice(0, 32);
-      db.prepare('UPDATE accounts SET player_name = ? WHERE id = ?').run(playerName, id);
+      const playerUuid = typeof message.playerUuid === 'string' && /^[a-f0-9-]{32,36}$/i.test(message.playerUuid) ? message.playerUuid : null;
+      db.prepare('UPDATE accounts SET alias = ?, player_name = ?, player_uuid = COALESCE(?, player_uuid) WHERE id = ?')
+        .run(playerName, playerName, playerUuid, id);
       this.emit('change');
     } else if (message.type === 'resources') {
       const previous = this.runtime.get(id) || {};
@@ -270,6 +309,7 @@ export class BotManager extends EventEmitter {
       id: row.id,
       alias: row.alias,
       playerName: row.player_name,
+      playerUuid: row.player_uuid,
       status,
       desiredOnline: Boolean(row.desired_online),
       connectedAt: runtime.connectedAt || null,

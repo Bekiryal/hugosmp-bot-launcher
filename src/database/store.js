@@ -15,6 +15,7 @@ db.exec(`
     id TEXT PRIMARY KEY,
     alias TEXT NOT NULL,
     player_name TEXT,
+    player_uuid TEXT,
     created_at TEXT NOT NULL,
     desired_online INTEGER NOT NULL DEFAULT 0,
     afk_total_ms INTEGER NOT NULL DEFAULT 0,
@@ -137,6 +138,11 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS plugin_logs_plugin_id ON plugin_logs(plugin_id, id DESC);
 `);
+
+// Add profile UUIDs without replacing existing account or auth-cache rows.
+if (!db.pragma('table_info(accounts)').some((column) => column.name === 'player_uuid')) {
+  db.exec('ALTER TABLE accounts ADD COLUMN player_uuid TEXT');
+}
 
 // Keep the legacy owner password hash and all bot/account data during migration.
 const legacy = db.prepare('SELECT salt, password_hash, created_at FROM local_auth WHERE id = 1').get();

@@ -1,6 +1,6 @@
 {
   "name": "hugosmp-afk-manager",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Lokales Multi-Account-Dashboard für headless Mineflayer-Bots",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "dev": "concurrently -k -n API,UI \"node --watch src/server/index.js\" \"vite\"",
     "start": "node src/server/index.js",
     "build": "vite build",
-    "check": "node --check src/server/index.js && node --check src/database/store.js && node --check src/auth/identity.js && node --check src/auth/secure-cache.js && node --check src/bot/manager.js && node --check src/bot/worker.js && node --check src/plugins/manager.js && node --check src/plugins/worker.js && node --check scripts/launcher.js && node --check scripts/package-release.js && node --check scripts/sign-plugin-release.js",
+    "check": "node --check src/server/index.js && node --check src/database/store.js && node --check src/auth/identity.js && node --check src/auth/secure-cache.js && node --check src/auth/minecraft-auth.js && node --check src/bot/manager.js && node --check src/bot/worker.js && node --check src/plugins/manager.js && node --check src/plugins/worker.js && node --check scripts/launcher.js && node --check scripts/package-release.js && node --check scripts/sign-plugin-release.js",
     "package:release": "node scripts/package-release.js",
     "plugin:sign": "node scripts/sign-plugin-release.js"
   },

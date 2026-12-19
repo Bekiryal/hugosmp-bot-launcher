@@ -196,7 +196,6 @@ export default function App() {
   const [busyId, setBusyId] = useState(null);
   const [notice, setNotice] = useState('');
   const [modal, setModal] = useState(null);
-  const [alias, setAlias] = useState('');
   const [logs, setLogs] = useState([]);
   const [logsFor, setLogsFor] = useState(null);
   const [settingsHost, setSettingsHost] = useState('');
@@ -205,6 +204,7 @@ export default function App() {
   const [filter, setFilter] = useState('');
   const [now, setNow] = useState(Date.now());
   const [authCode, setAuthCode] = useState(null);
+  const [authStarting, setAuthStarting] = useState(false);
   const [dismissedAuthId, setDismissedAuthId] = useState(null);
   const wsRef = useRef(null);
   const noticeTimer = useRef(null);
@@ -244,6 +244,7 @@ export default function App() {
         if (message.type === 'auth-code') {
           setDismissedAuthId(null);
           setAuthCode(message);
+          setAuthStarting(false);
           refresh();
         }
         if (message.type === 'log' && logsFor?.id === message.accountId) {
@@ -284,15 +285,13 @@ export default function App() {
     finally { setBusyId(null); }
   }, 'Neuer Verbindungsversuch gestartet.');
 
-  const addAccount = async (event) => {
-    event.preventDefault();
-    const clean = alias.trim();
-    if (!clean) return;
+  const addMicrosoftAccount = async () => {
+    window.open('https://www.microsoft.com/link', '_blank', 'noopener,noreferrer');
+    setAuthStarting(true);
+    setModal(null);
     await run(async () => {
-      await api('/api/accounts', { method: 'POST', body: JSON.stringify({ alias: clean }) });
-      setAlias('');
-      setModal(null);
-    }, 'Konto hinzugefügt. Starte den Bot für die Microsoft-Anmeldung.');
+      await api('/api/accounts', { method: 'POST', body: JSON.stringify({}) });
+    }, 'Microsoft-Anmeldung gestartet. Folge dem Gerätecode im Dashboard.');
   };
 
   const showLogs = async (account) => {
@@ -444,12 +443,11 @@ export default function App() {
         </div>
       </main>
 
-      {modal === 'add' && canManage && <Modal title="Account hinzufügen" subtitle="Der Zugriff erfolgt über Microsofts Gerätecode-Anmeldung." onClose={() => setModal(null)}>
-        <form className="modal-form" onSubmit={addAccount}>
-          <label htmlFor="alias">Anzeigename</label><input id="alias" autoFocus maxLength={40} placeholder="z. B. Main Account" value={alias} onChange={(event) => setAlias(event.target.value)} />
-          <div className="secure-note"><ShieldCheck size={16} /><span>Kein Passwort eingeben. Microsoft-Tokens werden per Windows DPAPI oder unter Linux mit AES-256-GCM geschützt.</span></div>
-          <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setModal(null)}>Abbrechen</button><button className="button primary" disabled={!alias.trim()}><Plus size={16} />Konto anlegen</button></div>
-        </form>
+      {modal === 'add' && canManage && <Modal title="Microsoft-Konto hinzufügen" subtitle="Melde dich direkt bei Microsoft an. Das echte Java-Profil wird automatisch übernommen." onClose={() => setModal(null)}>
+        <div className="modal-form">
+          <div className="secure-note"><ShieldCheck size={16} /><span>Kein Passwort eingeben. Microsoft-, Xbox- und Minecraft-Tokens werden verschlüsselt lokal gespeichert; sie erscheinen nicht im Dashboard.</span></div>
+          <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setModal(null)}>Abbrechen</button><button type="button" className="button primary" onClick={addMicrosoftAccount}><ExternalLink size={16} />Add Microsoft Account</button></div>
+        </div>
       </Modal>}
 
       {modal === 'logs' && logsFor && <Modal title="Bot-Logs" subtitle={`${logsFor.playerName || logsFor.alias} · die letzten Meldungen`} onClose={() => { setModal(null); setLogsFor(null); }} size="wide">
@@ -468,6 +466,10 @@ export default function App() {
           <a className="button primary full link-button" href={latestAuth.verificationUri || 'https://www.microsoft.com/link'} target="_blank" rel="noopener noreferrer"><ExternalLink size={16} />Microsoft-Anmeldeseite öffnen</a>
           <p>Gib den Code auf der Microsoft-Seite ein und bestätige den Zugriff. Dieses Fenster kann geöffnet bleiben.</p>
         </div>
+      </Modal>}
+
+      {authStarting && !latestAuth && <Modal title="Microsoft-Anmeldung wird vorbereitet" subtitle="Die offizielle Anmeldeseite wurde geöffnet." onClose={() => setAuthStarting(false)}>
+        <div className="device-code-panel"><LoaderCircle className="spin" size={24} /><p>Warte auf Microsofts Gerätecode. Sobald er bereit ist, erscheint er hier.</p></div>
       </Modal>}
 
       {notice && <div className="toast"><span><Check size={15} /></span>{notice}<button onClick={() => setNotice('')}><X size={14} /></button></div>}

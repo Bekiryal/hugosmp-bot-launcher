@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import { createRequire } from 'node:module';
-import { Authflow, Titles } from 'prismarine-auth';
-import { createEncryptedCacheFactory } from '../auth/secure-cache.js';
+import { createMinecraftJavaAuthflow, getMinecraftJavaProfile } from '../auth/minecraft-auth.js';
 import { friendlyError, sanitizeLogMessage } from '../logging/safe-log.js';
 
 const require = createRequire(import.meta.url);
@@ -54,14 +53,8 @@ function onChatText(message) {
 
 function makeMicrosoftAuth(accountId) {
   return (client, options) => {
-    const authflow = new Authflow(
+    const authflow = createMinecraftJavaAuthflow(
       accountId,
-      createEncryptedCacheFactory(accountId),
-      {
-        flow: 'live',
-        authTitle: Titles.MinecraftNintendoSwitch,
-        deviceType: 'Nintendo'
-      },
       (data) => {
         send({
           type: 'auth-code',
@@ -74,15 +67,15 @@ function makeMicrosoftAuth(accountId) {
     client.authflow = authflow;
     authflow.getMinecraftJavaToken({ fetchProfile: true, fetchCertificates: !options.disableChatSigning })
       .then(({ token, profile, certificates }) => {
-        if (!profile || profile.error) throw new Error('Minecraft Java Profil ist nicht verfügbar.');
+        const javaProfile = getMinecraftJavaProfile({ profile });
         options.haveCredentials = token !== null;
         Object.assign(client, certificates || {});
         const session = { accessToken: token, selectedProfile: profile, availableProfile: [profile] };
         client.session = session;
-        client.username = profile.name;
+        client.username = javaProfile.name;
         options.accessToken = token;
         client.emit('session', session);
-        send({ type: 'player', playerName: profile.name });
+        send({ type: 'player', playerName: javaProfile.name, playerUuid: javaProfile.uuid });
         send({ type: 'status', status: 'connecting' });
         options.connect(client);
       })

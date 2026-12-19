@@ -18,9 +18,10 @@ Für den normalen Betrieb werden Windows-Installer und portable Builds unter **G
 
 Beim ersten Aufruf erstellst du ein Owner-Konto mit Benutzername und mindestens 12 Zeichen langem Zugangscode. Microsoft-Zugangsdaten werden nie im Dashboard abgefragt. Für jeden Minecraft-Account wird Microsofts Gerätecode-Flow verwendet:
 
-1. **Account hinzufügen** und den Bot starten.
-2. Den Gerätecode auf Microsofts Anmeldeseite eingeben.
-3. Nach dem vollständigen Spawn sendet der Bot `/afk` und zählt AFK-Zeit erst nach erkennbarer Serverbestätigung.
+1. **Account hinzufügen → Add Microsoft Account**. Die offizielle Microsoft-Anmeldeseite öffnet sich und das Dashboard zeigt den Gerätecode.
+2. Den Code bei Microsoft eingeben. `prismarine-auth` führt Microsoft-, Xbox Live-, XSTS- und Minecraft-Services-Anmeldung aus und liest das Java-Profil aus.
+3. Nach erfolgreicher Anmeldung speichert der Launcher UUID und Profilnamen in SQLite; Token-Caches bleiben verschlüsselt. Danach kannst du den Bot starten.
+4. Nach dem vollständigen Minecraft-Spawn sendet der Bot `/afk` und zählt AFK-Zeit erst nach erkennbarer Serverbestätigung.
 
 Der voreingestellte Server ist `hugosmp.net:25565`. Host und Port sind unter **Einstellungen** änderbar. Mineflayer läuft headless; es wird kein Client-Rendering gestartet und keine AFK-Schutzumgehung implementiert.
 
