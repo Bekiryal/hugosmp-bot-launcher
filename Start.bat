@@ -9,6 +9,15 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+if not exist "node_modules\dotenv\package.json" (
+  echo Erforderliche Abhaengigkeiten fehlen. Installation wird repariert ...
+  call npm ci
+  if errorlevel 1 (
+    echo Abhaengigkeiten konnten nicht installiert werden. Pruefe Internetverbindung und Node.js-Installation.
+    pause
+    exit /b 1
+  )
+)
 "%APP_NODE%" scripts\launcher.js start
 if errorlevel 1 (
   echo.
