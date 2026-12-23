@@ -28,22 +28,23 @@ const sessions = new Map();
 const loginAttempts = new Map();
 const clients = new Set();
 const port = Number(process.env.PORT || 3000);
-const bindAddress = process.env.BIND_ADDRESS || '127.0.0.1';
+const renderProxy = process.env.RENDER_PROXY === 'true' || Boolean(process.env.RENDER_EXTERNAL_URL);
+const bindAddress = process.env.BIND_ADDRESS || (renderProxy ? '0.0.0.0' : '127.0.0.1');
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const distDir = path.join(rootDir, 'dist');
 const appVersion = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')).version;
 const production = process.env.NODE_ENV === 'production' || fs.existsSync(distDir);
-const publicOrigin = process.env.PUBLIC_ORIGIN || '';
+const publicOrigin = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || '';
 const originUrl = publicOrigin ? new URL(publicOrigin) : null;
 const isLoopbackAddress = (address) => ['127.0.0.1', '::1', 'localhost'].includes(String(address || '').replace(/^::ffff:/, '').toLowerCase());
 const remoteMode = !isLoopbackAddress(bindAddress);
 
-if (remoteMode && (process.env.ENABLE_REMOTE !== 'true' || !originUrl || originUrl.protocol !== 'https:' || !process.env.TLS_CERT_FILE || !process.env.TLS_KEY_FILE)) {
+if (remoteMode && (process.env.ENABLE_REMOTE !== 'true' || !originUrl || originUrl.protocol !== 'https:' || (!renderProxy && (!process.env.TLS_CERT_FILE || !process.env.TLS_KEY_FILE)))) {
   throw new Error('Remote-Bindung ist gesperrt. Setze ENABLE_REMOTE=true, PUBLIC_ORIGIN=https://… und TLS_CERT_FILE/TLS_KEY_FILE.');
 }
 if (originUrl && originUrl.protocol !== 'https:') throw new Error('PUBLIC_ORIGIN muss HTTPS verwenden.');
 
-const server = remoteMode
+const server = remoteMode && !renderProxy
   ? https.createServer({ cert: fs.readFileSync(process.env.TLS_CERT_FILE), key: fs.readFileSync(process.env.TLS_KEY_FILE), minVersion: 'TLSv1.2' }, app)
   : http.createServer(app);
 const wsServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
@@ -64,7 +65,10 @@ function originAllowed(request, requireOrigin = false) {
   if (remoteMode) {
     if (requireOrigin && !origin) return false;
     if (origin && origin !== publicOrigin) return false;
-    return String(request.headers.host || '').toLowerCase() === originUrl.host.toLowerCase() && request.socket.encrypted === true;
+    const secureConnection = renderProxy
+      ? request.headers['x-forwarded-proto'] === 'https'
+      : request.socket.encrypted === true;
+    return String(request.headers.host || '').toLowerCase() === originUrl.host.toLowerCase() && secureConnection;
   }
   if (!requestIsLocal(request)) return false;
   if (!origin) return !requireOrigin;

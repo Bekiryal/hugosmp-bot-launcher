@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: hugosmp-bot-launcher
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    disk:
+      name: hugosmp-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 22.13.0
+      - key: BIND_ADDRESS
+        value: 0.0.0.0
+      - key: ENABLE_REMOTE
+        value: "true"
+      - key: RENDER_PROXY
+        value: "true"
+      - key: HUGO_DATA_DIR
+        value: /var/data
