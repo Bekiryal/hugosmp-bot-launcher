@@ -39,6 +39,14 @@ Logs und Aktionen werden je Account bzw. Benutzer protokolliert. Tokens, Kennwö
 
 Die Bots laufen auf dem Gerät, auf dem das Backend gestartet wurde. Mehrere Browser auf Windows 10/11 oder auf anderen Clients verbinden sich mit demselben Backend. Für einen Linux-Server gelten dieselben Voraussetzungen (Node.js 22.13+); Browserclients können Windows, Linux oder macOS verwenden.
 
+### Render Web Service
+
+Das Repository enthält eine `render.yaml` für einen Node-Web-Service. Mit **New → Blueprint** kannst du sie in Render bereitstellen. Der Service baut mit `npm ci && npm run build` und startet mit `npm start`; er bindet an `0.0.0.0` und verwendet den von Render vorgegebenen `PORT`. Render terminiert HTTPS am Proxy. Die Render-URL wird automatisch als erlaubter Ursprung verwendet.
+
+Die Blueprint-Konfiguration hängt ein persistentes Laufwerk unter `/var/data` ein. Dadurch bleiben Datenbank, Token-Verschlüsselungsschlüssel und Einstellungen über Deployments hinweg erhalten. Das Laufwerk erfordert einen kostenpflichtigen Render-Service-Plan. Beim ersten Start findest du den Owner-Einrichtungsschlüssel in den Service-Logs; richte damit dein Owner-Konto ein.
+
+### Direkter HTTPS-Betrieb
+
 Remote-Bindung ist standardmäßig gesperrt. Für direkten HTTPS-Betrieb setze in einer `.env` im Projektordner mindestens:
 
 ```dotenv
